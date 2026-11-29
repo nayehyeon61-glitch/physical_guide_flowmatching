@@ -46,7 +46,9 @@ from scripts.run_step12_core import load_static  # noqa: E402
 ARCO = "https://storage.googleapis.com/gcp-public-data-arco-era5/ar/full_37-1h-0p25deg-chunk-1.zarr-v3"
 CKPT = "https://storage.googleapis.com/neuralgcm/models/{model}.pkl"
 PICK = {"z": ("geopotential", 500), "t": ("temperature", 850)}  # ClimODE variables NeuralGCM provides
-LEADS = [24, 48, 72, 96, 120, 144]
+LEADS = [24, 48, 72, 96, 120, 144]  # hours of the ClimODE-format npz (set from --hours in main)
+OUT_STEP = 24                        # hours between decoded outputs (--out-step)
+FIELD_VARS = ["geopotential", "specific_humidity", "temperature", "u_component_of_wind", "v_component_of_wind"]
 
 
 def load_model(path):
@@ -118,8 +120,10 @@ def coarsen_like_ours(ds, era5_to_ours, levels_hpa, zero_vars=(), keep_above=Fal
     return xr.Dataset(out)
 
 
-def forecast(model, ds, t0, members, seed):
-    """One IC (dataset on the model grid) -> dict var -> (M, 7, lon, lat) at 0, 24, ..., 144 h.
+def forecast(model, ds, t0, members, seed, fields_levels=None):
+    """One IC (dataset on the model grid) -> dict var -> (M, 1 + n, lon, lat) at 0, OUT_STEP, ..., n OUT_STEP h
+    (n OUT_STEP = the last lead). With ``fields_levels`` also "fields" -> (M, 1 + n, 5 x L, lon, lat): z, q, t, u, v
+    on those pressure levels (KAI channel order 0-59 for our 12 levels).
 
     Mirrors the authors' forecasting demo: NaN (SST / sea ice over land) filled with the nearest value, encode
     with the IC forcings, unroll with those forcings held (the model takes the nearest forcing in time, so one
@@ -133,15 +137,19 @@ def forecast(model, ds, t0, members, seed):
     inputs = model.inputs_from_xarray(ds)
     forcing0 = model.forcings_from_xarray(ds)
     forcings = model.forcings_from_xarray(ds[list(model.forcing_variables)].expand_dims("time"))
-    times = np.array([0] + LEADS)  # hours after the IC, labels only
+    times = np.arange(0, LEADS[-1] + 1, OUT_STEP)  # hours after the IC, labels only
     out = {}
     for m in range(max(1, members)):
         state = model.encode(inputs, forcing0, rng_key=jax.random.key(seed + m))
-        _, pred = model.unroll(state, forcings, steps=len(times), timedelta=np.timedelta64(24, "h"),
+        _, pred = model.unroll(state, forcings, steps=len(times), timedelta=np.timedelta64(OUT_STEP, "h"),
                                start_with_input=True)
         pds = model.data_to_xarray(pred, times=times)
         for v, (name, level) in PICK.items():
             out.setdefault(v, []).append(np.asarray(pds[name].sel(level=level).transpose("time", "longitude", "latitude")))
+        if fields_levels is not None:
+            f = [np.asarray(pds[name].sel(level=list(fields_levels)).transpose("time", "level", "longitude", "latitude"))
+                 for name in FIELD_VARS]
+            out.setdefault("fields", []).append(np.concatenate(f, 1))
     return {v: np.stack(a) for v, a in out.items()}
 
 
@@ -199,7 +207,18 @@ def main(argv=None):
     p.add_argument("--cache", default=None, help="folder for per-IC regridded ERA5 inputs (shared by both runs)")
     p.add_argument("--prefetch-only", action="store_true", help="only fill --cache (no forecasts, no outputs)")
     p.add_argument("--threads", type=int, default=0, help="XLA CPU threads (0 = default)")
+    p.add_argument("--hours", type=int, default=144, help="forecast length in hours (the npz keeps every 24 h)")
+    p.add_argument("--out-step", type=int, default=24, help="hours between decoded outputs (6 for daily means)")
+    p.add_argument("--save-fields", action="store_true",
+                   help="also <out>/fields/ic_<ic>.npy: (1 + hours / out-step, 60, 32, 64) float32, z q t u v on our 12 "
+                        "levels at every output time (KAI channel order 0-59), for daily means and any variable")
     a = p.parse_args(argv)
+    global LEADS, OUT_STEP
+    assert a.hours % 24 == 0 or a.out_step == 6, "--hours must be whole days unless --out-step 6"
+    assert 24 % a.out_step == 0
+    OUT_STEP = a.out_step
+    LEADS = list(range(24, a.hours + 1, 24))
+    last = a.hours
     if a.cpu:
         os.environ["JAX_PLATFORMS"] = "cpu"
     if a.threads:
@@ -220,12 +239,16 @@ def main(argv=None):
 
     lat, lon, _, _ = load_static(a.era5)
     truth_all = climode_truth(a.era5, a.year)  # (T, 5, 32, 64) physical
-    n_all = (len(truth_all) - 2 - LEADS[-1] // 6) // 8 + 1
+    n_all = (len(truth_all) - 2 - a.hours // 6) // 8 + 1
     es = list(range(a.ic_offset, n_all, a.ic_stride))
     if a.max_ics:
         es = es[:a.max_ics]
     ics = [2 + 8 * e for e in es]
-    mx, mn = climode_minmax(a.era5)
+    try:
+        mx, mn = climode_minmax(a.era5)
+    except FileNotFoundError as exc:  # only stored for compare_step13_climode.py (needs ClimODE years 2006-2018)
+        print(f"ClimODE min / max not available ({exc}); stored as NaN", flush=True)
+        mx = mn = np.full(5, np.nan)
     iz, it = VARS.index("z"), VARS.index("t")
 
     arco = xr.open_zarr(a.arco, chunks=None, storage_options={"client_kwargs": {"trust_env": True}})
@@ -265,10 +288,19 @@ def main(argv=None):
                              got["model"][list(model.forcing_variables)]])
         else:
             ds_m = got["model"]
-        fc = forecast(model, ds_m, t_ic, a.members, a.seed + 1000 * e)  # var -> (M, 7, lon, lat)
+        fl = None
+        if a.save_fields:
+            from pgcfm.contract import LEVELS_HPA as fl
+        fc = forecast(model, ds_m, t_ic, a.members, a.seed + 1000 * e, fl)  # var -> (M, 1 + n, lon, lat)
+        if a.save_fields:
+            fx = fc["fields"][0]  # (T, 60, lon, lat), member 0
+            fo = np.stack([np.stack([np.asarray(to_ours(fx[t, c])).T for c in range(fx.shape[1])]) for t in range(len(fx))])
+            os.makedirs(os.path.join(a.out, "fields"), exist_ok=True)
+            np.save(os.path.join(a.out, "fields", f"ic_{ic}.npy.tmp.npy"), fo.astype(np.float32))
+            os.replace(os.path.join(a.out, "fields", f"ic_{ic}.npy.tmp.npy"), os.path.join(a.out, "fields", f"ic_{ic}.npy"))
         for j, h in enumerate(LEADS):
             for k, (v, iv) in enumerate((("z", iz), ("t", it))):
-                fields = np.stack([np.asarray(to_ours(fc[v][m, j + 1])).T for m in range(M)])  # (M, lat, lon)
+                fields = np.stack([np.asarray(to_ours(fc[v][m, h // OUT_STEP])).T for m in range(M)])  # (M, lat, lon)
                 members[e, :, j, k] = fields
                 mean[0, e, j, iv] = fields.mean(0)
                 if M > 1:
@@ -296,7 +328,7 @@ def main(argv=None):
     for key in ("z500", "t850"):
         r = np.sqrt(np.mean([np.square(log["rmse_" + key][str(ic)]) for ic in ics], 0))
         pr = np.sqrt(np.mean([np.square(log["persistence_" + key][str(ic)]) for ic in ics], 0))
-        print(f"[{a.model}] {n} ICs of {a.year}, {key} RMSE 24..144 h: " + " ".join(f"{v:.2f}" for v in r)
+        print(f"[{a.model}] {n} ICs of {a.year}, {key} RMSE 24..{LEADS[-1]} h: " + " ".join(f"{v:.2f}" for v in r)
               + " | persistence " + " ".join(f"{v:.2f}" for v in pr), flush=True)
 
 
