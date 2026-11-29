@@ -1,5 +1,7 @@
 # 32년 학습(1980–2011) KAI ++ 결과: 원본 KAI vs ++ blend vs core 단독
 
+전체 결과 요약 문서: [`docs/kai_tendency_plusplus_1p5_daily_32y.md`](../kai_tendency_plusplus_1p5_daily_32y.md)
+
 ERA5 일평균 1.5°, 테스트 2017년 IC 119개, 선행 1–10일. 학습 연도 1980–2011, 검증 2016.
 
 - **KAI**: 원본 KAI (7.6M 파라미터)
