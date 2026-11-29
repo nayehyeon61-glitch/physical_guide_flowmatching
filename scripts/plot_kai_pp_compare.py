@@ -2,6 +2,7 @@
 KAI, fine-tuned KAI and the best blend (fine-tuned KAI blended with the two extended cores).
 
     python scripts/plot_kai_pp_compare.py runs/kaiplus_1p5_daily docs/kai_tendency_plusplus_1p5_daily/figures
+    python scripts/plot_kai_pp_compare.py <run> <figures> 1980-2011      # third argument: the training years of the run
 
 Reads <run>/score_pp.json; writes
 
@@ -211,7 +212,8 @@ def main():
     run, out = sys.argv[1], sys.argv[2]
     os.makedirs(out, exist_ok=True)
     S = json.load(open(os.path.join(run, "score_pp.json")))
-    sub = (f"ERA5 daily means at 1.5 deg, trained on 2012-15, {S['ics']} initial conditions of 2017; "
+    years = sys.argv[3] if len(sys.argv) > 3 else "2012-15"
+    sub = (f"ERA5 daily means at 1.5 deg, trained on {years}, {S['ics']} initial conditions of 2017; "
            "best blend = fine-tuned KAI blended with two U-Net cores (u64, seeds 0 and 1)")
     setup()
     cmp1(S, out, sub)
