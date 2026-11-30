@@ -1,0 +1,68 @@
+\documentclass{article}
+
+% NeurIPS 2026 template for the PaperOrchestra run.
+% neurips_2026.sty and checklist.tex sit next to this file (inputs/); copy both
+% into drafts/ and final/ before compiling.
+% Default option = anonymous submission with line numbers.
+% Use [preprint] for an arXiv-style copy with author names, [final] for camera-ready.
+% The Literature Review Agent fills Introduction and Related Work;
+% the Section Writing Agent fills the remaining TODO sections.
+
+\PassOptionsToPackage{numbers,sort&compress}{natbib}
+\usepackage{neurips_2026}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{bm}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage[capitalize,noabbrev]{cleveref}
+\usepackage{microtype}
+
+\title{TODO: Title}
+
+\author{Anonymous Author(s)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+TODO: Abstract.
+\end{abstract}
+
+\section{Introduction}
+TODO: Introduction. (To be filled by literature-review-agent.)
+
+\section{Related Work}
+TODO: Related Work. (To be filled by literature-review-agent.)
+
+\section{Method}
+TODO: Method. (To be filled by section-writing-agent.)
+
+\section{Experiments}
+TODO: Experiments. (To be filled by section-writing-agent.)
+
+\section{Limitations}
+TODO: Limitations. (To be filled by section-writing-agent.)
+
+\section{Conclusion}
+TODO: Conclusion. (To be filled by section-writing-agent.)
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\appendix
+
+\section{Additional Results}
+TODO: Appendix. (To be filled by section-writing-agent.)
+
+\newpage
+\input{checklist.tex}
+
+\end{document}
