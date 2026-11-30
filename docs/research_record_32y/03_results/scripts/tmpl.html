@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>32년 학습 결과 정리</title>
+<style>
+@font-face{font-family:'NKR';src:url('%FONT%');font-weight:400}
+@font-face{font-family:'NKR';src:url('%FONTB%');font-weight:700}
+@page{size:A4;margin:16mm 14mm 16mm 14mm}
+body{font-family:'NKR',sans-serif;font-size:10pt;line-height:1.55;color:#1d1d1f;background:#fff}
+h1{font-size:19pt;margin:0 0 4px}
+h2{font-size:13.5pt;margin:20px 0 6px;padding-bottom:3px;border-bottom:2px solid #1f5fd1;page-break-after:avoid}
+h3{font-size:11pt;margin:12px 0 4px;page-break-after:avoid}
+.sub{color:#555;font-size:9.5pt;margin-bottom:10px}
+.box{background:#f2f6fd;border-left:4px solid #1f5fd1;padding:8px 12px;margin:8px 0}
+.warn{background:#fdf5ec;border-left:4px solid #e08a00;padding:8px 12px;margin:8px 0}
+table{border-collapse:collapse;width:100%;margin:6px 0 10px;font-size:8.6pt;page-break-inside:avoid}
+th,td{border:1px solid #d5d8de;padding:2.5px 5px;text-align:right}
+th{background:#eef1f6;text-align:center}
+td.m,td.var{text-align:left}
+td.var{font-weight:700;background:#fafbfc}
+.u{font-weight:400;color:#666;font-size:8pt}
+td.pos{color:#1f5fd1}
+td.neg{color:#c0392b}
+img{width:100%;display:block;margin:6px 0}
+.cap{font-size:8.6pt;color:#555;margin:-2px 0 10px}
+ul{margin:4px 0 6px 18px;padding:0} li{margin:2px 0}
+.pb{page-break-before:always}
+.small{font-size:8.6pt;color:#555}
+b.p{color:#1f5fd1} b.n{color:#c0392b}
+</style></head><body>
+
+<h1>32년 학습(1980–2011) 결과 정리</h1>
+<div class="sub">KAI · 미세조정 KAI · U-Net core 둘 · ++ blend, 1.5° 일평균 ERA5 · 검증 2016 · 테스트 2017 (IC 119개) · 선행 1–10일<br>
+작성 2026-11-30 (KST). 학습 실행 2026-11-15 19:02 – 11-26 11:40, RTX PRO 6000 Blackwell GPU 하나. 원 자료: GitHub 브랜치 <code>claude/project-thread-wjjayb</code>의 <code>docs/kai_tendency_plusplus_1p5_daily_32y*</code> (11-29 20:31 KST 커밋).<br>
+표기: 이득(%)은 모두 <b class="p">+ = 좋아짐</b>, <b class="n">− = 나빠짐</b>. RMSE는 물리 단위.</div>
+
+<h2>1. 한 장 요약</h2>
+<div class="box"><ul>
+<li><b>학습 연도를 4년 → 32년으로 늘린 효과가 가장 큽니다.</b> 원본 KAI만 봐도 z500 1일 RMSE가 94.6 → 57.5 m²/s² (+39 %), 다섯 변수 모두 1일 +25~+39 %, 10일 +6~+8 % 좋아졌습니다. 32년 KAI 하나가 4년 ++ blend보다 1–5일에 더 좋습니다.</li>
+<li><b>가장 좋은 모델은 ++ blend</b>(미세조정 KAI + U-Net core 둘)입니다. 원본 KAI 대비 65채널 nRMSE 이득 +0.4 / +3.9 / +7.9 / +17.3 % (1/3/5/10일), 다섯 변수의 10일 이득 +16~+20 %. 10일 z500 RMSE 685 m²/s².</li>
+<li><b>++ blend는 10일까지 다섯 변수 모두 기후값보다 좋습니다</b>(10일 +6~+12 %). 원본 KAI는 10일에 다섯 변수 모두 기후값보다 나쁩니다(−5~−15 %).</li>
+<li><b>취약점 1, 장기 이득의 대부분은 감쇠입니다.</b> 미세조정 KAI 대비 10일 이득 +14.4 %(64채널 평균) 중 +12.5 %는 KAI를 기후값 쪽으로 줄이기만 한 대조로도 얻습니다. core가 더한 몫은 약 +2.1 %입니다. <b>다만 4년 학습 때(10일 −2.4 %, 대조에 짐)와 달리, 32년에서는 모든 선행에서 감쇠 대조를 이깁니다</b>(320칸 중 313칸 좋음, 4칸 나쁨).</li>
+<li><b>취약점 2, core 단독의 "7일 이후 KAI 역전"은 감쇠 효과입니다.</b> core 단독은 감쇠 대조에 모든 선행에서 집니다(64채널 평균 −29.0 / −15.4 / −5.2 %, 1/5/10일).</li>
+<li><b>취약점 3, 1–2일 손실 43칸은 미세조정 KAI에서 옵니다.</b> 같은 core를 원본 KAI에 섞은 blend는 650칸 모두 좋습니다(1일 nRMSE 0.094 < ++ blend 0.096).</li>
+<li><b>gap 진단:</b> KAI는 학습/미학습 연도 차이 +9.2 % (자료가 더 필요), core는 +1.6 % (연도보다 용량·반복 수가 필요).</li>
+</ul></div>
+
+<h2>2. 실행 정보</h2>
+<table><tr><th>모델</th><th>파라미터</th><th>학습</th><th>시간</th><th>최종 val</th></tr>
+<tr><td class="m">KAI</td><td>7.57 M</td><td>160,000 it</td><td>27.7 h</td><td>0.1114</td></tr>
+<tr><td class="m">미세조정 KAI (kai_ro)</td><td>7.57 M</td><td>롤아웃 1,000 it</td><td>0.4 h</td><td>0.1137</td></tr>
+<tr><td class="m">core_plus_u64 (seed 0)</td><td>2.88 M</td><td>48,000 it</td><td>108.7 h</td><td>0.1621</td></tr>
+<tr><td class="m">core_plus_u64_s1 (seed 1)</td><td>2.88 M</td><td>48,000 it</td><td>111.2 h</td><td>0.1614</td></tr></table>
+<p class="small">blend에는 학습 단계가 없습니다. 혼합 가중치는 검증 연도(2016)에서 선행·채널마다 맞추고 2017년에서 채점합니다. KAI 쪽 평균 가중치는 1일 0.71 → 10일 0.34. "감쇠 대조"(<code>blend_climatology@kai_ro</code>)는 같은 방식으로 미세조정 KAI와 기후값만 섞은 것입니다.</p>
+
+<h2>3. 전체 점수 (선행 1 / 3 / 5 / 10일)</h2>
+<table><tr><th>모델</th><th>65채널 nRMSE</th><th>z500 RMSE (m²/s²)</th><th>평균 ACC</th></tr>
+<tr><td class="m">지속성</td><td>0.411 / 0.611 / 0.654 / 0.683</td><td>519 / 885 / 996 / 1080</td><td>0.687 / 0.284 / 0.167 / 0.084</td></tr>
+<tr><td class="m">기후값</td><td>0.499 / 0.499 / 0.499 / 0.498</td><td>782 / 785 / 783 / 781</td><td>0</td></tr>
+<tr><td class="m">원본 KAI</td><td>0.096 / 0.191 / 0.301 / 0.542</td><td>57.5 / 182 / 371 / 819</td><td>0.979 / 0.924 / 0.816 / 0.397</td></tr>
+<tr><td class="m">미세조정 KAI</td><td>0.098 / 0.187 / 0.289 / 0.521</td><td>62.2 / 184 / 362 / 799</td><td>0.978 / 0.925 / 0.823 / 0.406</td></tr>
+<tr><td class="m">core 단독</td><td>0.131 / 0.236 / 0.330 / 0.479</td><td>76.2 / 240 / 428 / 745</td><td>0.964 / 0.884 / 0.760 / 0.390</td></tr>
+<tr><td class="m">++ loop (되먹임)</td><td>0.096 / 0.183 / 0.282 / 0.508</td><td>55.1 / 176 / 352 / 782</td><td>0.980 / 0.931 / 0.835 / 0.430</td></tr>
+<tr><td class="m">blend (원본 KAI + core 둘)</td><td>0.094 / 0.184 / 0.280 / 0.449</td><td>52.4 / 176 / 349 / 685</td><td>0.980 / 0.929 / 0.833 / 0.466</td></tr>
+<tr><td class="m"><b>++ blend</b></td><td><b>0.096 / 0.183 / 0.277 / 0.448</b></td><td><b>55.1 / 178 / 346 / 685</b></td><td><b>0.980 / 0.930 / 0.836 / 0.468</b></td></tr></table>
+
+<table><tr><th>비교 (65채널 nRMSE)</th><th>1일</th><th>3일</th><th>5일</th><th>10일</th><th>좋아진 / 나빠진 칸 (650칸)</th></tr>
+<tr><td class="m">++ blend vs 원본 KAI</td><td class="pos">+0.4</td><td class="pos">+3.9</td><td class="pos">+7.9</td><td class="pos">+17.3</td><td>602 / 43</td></tr>
+<tr><td class="m">blend (원본 KAI 기반) vs 원본 KAI</td><td class="pos">+2.4</td><td class="pos">+3.4</td><td class="pos">+6.8</td><td class="pos">+17.1</td><td>650 / 0</td></tr>
+<tr><td class="m">++ blend vs 미세조정 KAI</td><td class="pos">+2.5</td><td class="pos">+2.0</td><td class="pos">+4.2</td><td class="pos">+14.0</td><td>650 / 0</td></tr>
+<tr><td class="m">core 단독 vs 원본 KAI</td><td class="neg">−35.8</td><td class="neg">−23.4</td><td class="neg">−9.8</td><td class="pos">+11.6</td><td>228 / 366</td></tr>
+<tr><td class="m">seed twin 효과 (core 2개 vs 1개 blend)</td><td class="pos">+0.3</td><td class="pos">+0.2</td><td class="pos">+0.4</td><td class="pos">+1.2</td><td>631 / 0</td></tr></table>
+<img src="%A9%"><div class="cap">그림 A. 65채널 nRMSE, 평균 ACC와 KAI 대비 개선 (원 문서 그림 all9).</div>
+
+<h2 class="pb">4. 변수별 표 (t2m, t850, z500, u850, msl)</h2>
+<h3>4.1 RMSE (물리 단위, 선행 1 / 3 / 5 / 7 / 10일)</h3>
+<table><tr><th>변수</th><th>모델</th><th>1일</th><th>3일</th><th>5일</th><th>7일</th><th>10일</th></tr>%RMSE%</table>
+<p class="small">KAI (4년) = 같은 구성, 학습 2012–2015, 같은 테스트 연도(<code>variable_table_plus.md</code>). 4년 ++ blend의 변수별 값은 저장소에 z500(83.3 / 249 / 437 / 750, 1/3/5/10일)만 있습니다.</p>
+
+<h3>4.2 RMSE 이득 (%, + = 좋아짐)</h3>
+<table><tr><th>변수</th><th>비교</th><th>1일</th><th>3일</th><th>5일</th><th>7일</th><th>10일</th></tr>%GAIN%</table>
+<p class="small">감쇠 대조와의 비교는 표의 반올림 RMSE(유효숫자 3자리)로 계산한 근사값이며 오차는 ±0.5 %p 정도입니다.</p>
+
+<h3>4.3 10일 RMSE의 기후값 대비 이득 (%)</h3>
+<table><tr><th>변수</th><th>원본 KAI</th><th>감쇠 대조</th><th>core 단독</th><th>++ blend</th></tr>%CLIM%</table>
+
+<h2 class="pb">5. 선행 시간 그림</h2>
+<img src="%F1%">
+<div class="cap">지속성은 점선, 기후값은 회색 파선, 4년 학습 KAI는 옅은 회색. ++ blend(파랑)는 모든 선행에서 가장 낮고, 감쇠 대조(주황 파선)가 장기에서 가장 가깝습니다.</div>
+<img src="%F2%">
+<div class="cap">오른쪽 아래: core 단독은 원본 KAI는 7일 부근에서 앞서지만(오른쪽 위 그림의 역전), 같은 정도로 감쇠한 KAI에는 모든 선행에서 집니다.</div>
+
+<h2 class="pb">6. 감쇠 대조로 본 이득의 출처 (취약점 기준)</h2>
+<p>blend는 검증 연도에서 가중치를 맞추므로, 장기 선행에서는 예보를 기후값 쪽으로 줄이는 효과(감쇠)만으로도 RMSE가 줄어듭니다. 그래서 core가 실제로 더한 정보는 <b>KAI를 기후값과만 섞은 대조</b>와 비교해야 합니다.</p>
+<table><tr><th>64채널 평균 RMSE 이득 (%)</th><th>1일</th><th>3일</th><th>5일</th><th>7일</th><th>10일</th></tr>
+<tr><td class="m">++ blend vs 미세조정 KAI (전체 이득)</td><td class="pos">+5.8</td><td class="pos">+3.4</td><td class="pos">+5.0</td><td class="pos">+8.5</td><td class="pos">+14.4</td></tr>
+<tr><td class="m">감쇠 대조 vs 미세조정 KAI (감쇠만)</td><td>+0.0</td><td class="pos">+0.2</td><td class="pos">+1.7</td><td class="pos">+5.3</td><td class="pos">+12.5</td></tr>
+<tr><td class="m"><b>++ blend vs 감쇠 대조 (core의 몫)</b></td><td class="pos"><b>+5.8</b></td><td class="pos"><b>+3.2</b></td><td class="pos"><b>+3.4</b></td><td class="pos"><b>+3.4</b></td><td class="pos"><b>+2.1</b></td></tr>
+<tr><td class="m">core 단독 vs 감쇠 대조</td><td class="neg">−29.0</td><td class="neg">−25.1</td><td class="neg">−15.4</td><td class="neg">−8.6</td><td class="neg">−5.2</td></tr></table>
+<p class="small">채널별 이득(<code>variable_table_pp.md</code> 2절, 소수 첫째 자리)을 64채널(q50 제외, 값이 0으로 반올림됨)에서 평균한 근사값입니다. 4년 학습의 −2.4 %는 65채널 nRMSE 기준이라 측정 방식이 조금 다릅니다.</p>
+<ul>
+<li><b>4년 → 32년에서 바뀐 점:</b> 4년 학습에서는 ++ blend가 9–10일에 감쇠 대조에 졌습니다(10일 −2.4 %). 32년에서는 10일에도 +2.1 %로 이기고, 320칸(64채널 × 5선행) 중 313칸이 좋고 나쁜 칸은 10일의 하층 바람 4칸(u1000, v850, v925, v1000)뿐입니다. 자료를 늘리자 core가 장기에서 감쇠 이상의 정보를 주기 시작했다고 읽을 수 있습니다.</li>
+<li><b>그래도 10일 이득 +14.4 % 중 약 7/8은 감쇠입니다.</b> "10일 +17 %"를 core의 예측 정보로 소개하면 과장입니다. core의 몫은 1일 +5.8 %에서 10일 +2.1 %로 줄어듭니다.</li>
+<li><b>core 단독은 아직 독립 모델로 쓰기 어렵습니다.</b> 원본 KAI 대비 7일 역전(+1.0 %), 10일 +10.5 %는 감쇠 대조에 비하면 모든 선행에서 손실입니다. 이 core의 가치는 KAI와 섞일 때 생깁니다.</li>
+<li><b>t2m의 core 몫이 가장 큽니다</b>(감쇠 대조 대비 +9.2 / +6.2 / +2.7 %, 1/5/10일). u850, t850은 10일에 +1 % 안팎입니다.</li>
+<li>남은 확인: 같은 매끄러움(activity)에서의 정확한 정보 분해는 <code>score_pp.json</code>(채널별 activity, ACC)이 있어야 계산할 수 있습니다. 이 값은 저장소에 없습니다.</li>
+</ul>
+
+<h2>7. 4년 학습과 비교</h2>
+<table><tr><th>모델</th><th>학습 연도</th><th>65채널 nRMSE (1 / 3 / 5 / 10일)</th><th>z500 RMSE (1 / 3 / 5 / 10일)</th></tr>
+<tr><td class="m">원본 KAI</td><td>2012–2015</td><td>0.126 / 0.242 / 0.364 / 0.571</td><td>94.6 / 265 / 481 / 881</td></tr>
+<tr><td class="m">원본 KAI</td><td>1980–2011</td><td>0.096 / 0.191 / 0.301 / 0.542</td><td>57.5 / 182 / 371 / 819</td></tr>
+<tr><td class="m">core 단독</td><td>2012–2015</td><td>0.167 / 0.295 / 0.392 / 0.550</td><td>110 / 329 / 525 / 861</td></tr>
+<tr><td class="m">core 단독</td><td>1980–2011</td><td>0.131 / 0.236 / 0.330 / 0.479</td><td>76.2 / 240 / 428 / 745</td></tr>
+<tr><td class="m">++ blend</td><td>2012–2015</td><td>0.121 / 0.228 / 0.328 / 0.480</td><td>83.3 / 249 / 437 / 750</td></tr>
+<tr><td class="m">++ blend</td><td>1980–2011</td><td>0.096 / 0.183 / 0.277 / 0.448</td><td>55.1 / 178 / 346 / 685</td></tr></table>
+<img src="%F3%">
+<ul>
+<li>65채널 nRMSE 이득(32년 vs 4년, 1/3/5/10일): KAI +23.8 / +21.1 / +17.3 / +5.1 %, core +21.6 / +20.0 / +15.8 / +12.9 %, ++ blend +20.7 / +19.7 / +15.5 / +6.7 %.</li>
+<li>core는 10일 이득(+12.9 %)이 KAI(+5.1 %)보다 커서, 장기에서 core의 상대적 위치가 좋아졌습니다. 이것이 6절의 "32년에서 감쇠 대조를 이김"과 맞습니다.</li>
+<li>10년 학습 결과는 1.5°에서 없습니다(++ 구성은 4년과 32년만 실행). 칼만 섬 + 버전(10 / 32년)의 결과 파일도 아직 찾지 못했습니다.</li>
+</ul>
+
+<h2 class="pb">8. gap 진단 (선행 1일 손실, 학습 연도 vs 미학습 연도)</h2>
+<table><tr><th>모델</th><th>1980</th><th>1995</th><th>2011</th><th>2016 (미학습)</th><th>2017 (미학습)</th><th>미학습/학습 − 1</th></tr>
+<tr><td class="m">원본 KAI</td><td>0.1031</td><td>0.1003</td><td>0.0983</td><td>0.1118</td><td>0.1079</td><td><b>+9.2 %</b></td></tr>
+<tr><td class="m">미세조정 KAI</td><td>0.1056</td><td>0.1029</td><td>0.1009</td><td>0.1142</td><td>0.1099</td><td>+8.7 %</td></tr>
+<tr><td class="m">core (seed 0)</td><td>0.1609</td><td>0.1581</td><td>0.1579</td><td>0.1635</td><td>0.1597</td><td><b>+1.6 %</b></td></tr>
+<tr><td class="m">core (seed 1)</td><td>0.1609</td><td>0.1580</td><td>0.1580</td><td>0.1632</td><td>0.1599</td><td>+1.6 %</td></tr></table>
+<p>KAI는 처음 보는 해에서 9 % 나빠 자료가 더 들어갈 여지가 있습니다. core는 학습한 해에서도 손실이 높고 차이가 작아, 연도보다 폭이나 반복 수를 늘려야 합니다(코어 크기 사다리 실험의 결론 "폭 먼저"와 같음).</p>
+
+<h2>9. 취약점 정리와 다음 단계</h2>
+<table><tr><th style="width:26%">취약점</th><th>근거</th><th style="width:30%">다음 시험</th></tr>
+<tr><td class="m">장기 이득 대부분이 감쇠</td><td class="m">10일 +14.4 % 중 +12.5 %가 감쇠 대조로 얻어짐. core 몫 +2.1 %</td><td class="m">score_pp.json으로 같은 activity 기준 정보 분해; 2016/2017 맞바꿔 가중치 다시 맞추기</td></tr>
+<tr><td class="m">core 단독이 약함</td><td class="m">감쇠 대조에 모든 선행에서 짐 (−29 → −5 %). gap 1.6 %</td><td class="m">core 폭 확대(u64 → u96/u128) 또는 반복 수 증가</td></tr>
+<tr><td class="m">1–2일 손실 43칸</td><td class="m">미세조정 KAI의 1일 −2 %가 그대로 들어옴. 원본 KAI 기반 blend는 0칸</td><td class="m">선행별 선택: 1–2일 원본 KAI 기반, 3일부터 ++ blend (선택 기준은 2016에서)</td></tr>
+<tr><td class="m">sp·skt 이득의 일부는 loss 가중 차이</td><td class="m">원본 KAI sp 1일 1.32 hPa (msl 0.66 hPa의 2배), core는 sp에서 처음부터 KAI보다 좋음 (+32 %)</td><td class="m">sp, skt를 뺀 nRMSE도 함께 보고; KAI loss를 일 증분으로 다시 가중한 대조</td></tr>
+<tr><td class="m">KAI 자료 부족</td><td class="m">gap +9.2 %</td><td class="m">1979, 2012–2015 추가 학습</td></tr>
+<tr><td class="m">구조(칼만 섬)의 32년 효과 미확인</td><td class="m">5.625°에서는 칼만 섬 + 두 core가 단순 blend보다 6–10일 +0.5~+1.1 % (같은 매끄러움)</td><td class="m">run_kai_island_plus.sh YEARS=32 (32년 KAI 재사용 가능)</td></tr></table>
+
+<h2>부록. 수치 출처</h2>
+<ul class="small">
+<li>전체 점수, 비교 칸 수, gap: <code>docs/kai_tendency_plusplus_1p5_daily_32y.md</code> (score_pp.log, gap_pp.log에서 온 값).</li>
+<li>변수별 RMSE와 미세조정 KAI 대비 채널별 이득: <code>docs/kai_tendency_plusplus_1p5_daily_32y/variable_table_pp.md</code>. 4년 KAI 변수별 값: <code>docs/kai_tendency_plus_1p5_daily/variable_table_plus.md</code>.</li>
+<li>감쇠 대조 대비 이득, 기후값 대비 이득, 64채널 평균은 위 표에서 이 문서가 다시 계산한 근사값입니다.</li>
+</ul>
+
+<h2 class="pb">부록 그림. 65채널 × 선행 RMSE 이득 히트맵</h2>
+<img src="%A1%" style="width:78%;margin:0 auto">
+<div class="cap">원 문서 그림 all1: ++ blend vs KAI, core 단독 vs KAI (+ = 좋아짐).</div>
+</body></html>
