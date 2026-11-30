@@ -12,7 +12,7 @@
 | `conference_guidelines.md` | G | 본문 9쪽, 문헌 cutoff 2026-11-30, 부호(+ = 좋아짐), 감쇠 대조 필수, 기준 모델 비교 문구 규칙 |
 | `figures/` | F | 32년 전체 점수 그림, 65채널 히트맵 (영문) |
 | `neurips_2026.sty`, `checklist.tex` | | 템플릿 부속. 컴파일 전에 `drafts/`, `final/`로 복사 |
-| `data/` | (참고용) | `results_32y/` 32년 원 표·json, `baselines/` ClimODE(step 22), NeuralGCM(step 23, 일평균 18 IC), WB2 표 |
+| `data/` | (참고용) | `plot_data/` 그림용 csv (전체 skill 1/3/5/10일, 변수별 RMSE 1/3/5/7/10일), `results_32y/` 32년 원 표·json, `baselines/` ClimODE(step 22), NeuralGCM(step 23, 일평균 18 IC), WB2 표 |
 
 수치는 모두 `docs/research_record_32y/`(실험 E01–E06, 기준 04_baselines)에서 옮겼습니다. 반올림 표에서 다시 계산한 감쇠 분해는 log에 "approximate"로 적었습니다.
 
