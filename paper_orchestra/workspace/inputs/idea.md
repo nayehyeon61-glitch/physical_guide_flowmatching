@@ -130,7 +130,7 @@ suggests more capacity or iterations.
 
 **6. Training and evaluation protocol.** ERA5 daily means at 1.5 degrees,
 training 1980-2011 (32 years), validation 2016 (blend weights), test 2017 with
-119 initial conditions and 10-day forecasts. Iterations scale with the number
+119 initial conditions and 10-day forecasts, repeated on test years 2018 and 2020. Iterations scale with the number
 of years: base 160,000 iterations, each core 48,000 iterations (8x the 4-year
 run). Scores: latitude-weighted RMSE in physical units, a 65-channel normalised
 RMSE (nRMSE), anomaly correlation (ACC), and gain in percent where + means
@@ -147,7 +147,8 @@ better.
    32-year tendency cores improves the 65-channel nRMSE by +0.4 / +3.9 / +7.9 /
    +17.3 % at days 1 / 3 / 5 / 10, improves 602 of 650 channel-lead cells, and
    beats climatology at day 10 for all five headline variables where the base
-   forecaster does not.
+   forecaster does not. The gains repeat on three unseen test years (2017, 2018, 2020;
+   day-10 gain +17.3 / +17.4 / +17.0 %).
 3. An honest decomposition of the gain: at day 10 most of the improvement is
    statistical damping toward climatology (+12.5 of +14.4 % over the
    fine-tuned base), the core's own share is +2.1 %, but with 32 years of

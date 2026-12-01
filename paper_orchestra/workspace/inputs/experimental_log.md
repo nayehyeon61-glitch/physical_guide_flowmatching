@@ -4,7 +4,7 @@
 
 * **Datasets:**
   - ERA5 reanalysis, daily means (average of 00/06/12/18 UTC; skin temperature as 24 h mean), regridded to 1.5 degrees (121 x 240 points, poles included). 67 stored channels: geopotential z, specific humidity q, temperature t, zonal wind u and meridional wind v on 12 pressure levels (50, 100, 200, 250, 300, 400, 500, 600, 700, 850, 925, 1000 hPa), plus 2 m temperature (t2m), surface pressure (sp), top-of-atmosphere incident solar radiation (tisr, prescribed, not predicted), total column water vapour (tcwv), orography (static), mean sea-level pressure (msl) and skin temperature (skt). 65 channels are scored.
-  - Main run: training years 1980-2011 (32 years), validation year 2016 (used only to fit blend weights and select checkpoints), test year 2017 with 119 initial conditions, autoregressive forecasts to 10 days.
+  - Main run: training years 1980-2011 (32 years), validation year 2016 (used only to fit blend weights and select checkpoints), test year 2017 with 119 initial conditions, autoregressive forecasts to 10 days. The same checkpoints and weights were also scored on test years 2018 and 2020 (119 initial conditions each).
   - Reference run with the identical configuration: training years 2012-2015 (4 years), same validation and test years.
   - Earlier development experiments (Section 2.7) used the same variables at 5.625 degrees (32 x 64), training 2012-2015, validation 2016, test 2017 with 119 initial conditions, on a 4-core CPU.
   - Standardisation: per-channel climatological mean and standard deviation.
@@ -218,6 +218,54 @@ Generalisation gap, 32-year run (one-day loss):
 | Core seed 0 | 0.1609 | 0.1581 | 0.1579 | 0.1635 | 0.1597 | +1.6 % |
 | Core seed 1 | 0.1609 | 0.1580 | 0.1580 | 0.1632 | 0.1599 | +1.6 % |
 
+### 2.6b Other test years: 2018 and 2020 (same 32-year checkpoints, no retraining, blend weights from 2016)
+
+The trained models and the 2016 blend weights were scored unchanged on 2018 and 2020, 119 initial conditions per year, leads 1-10 days. None of the three test years was used for training (1980-2011) or for fitting (2016).
+
+| Test year | Model | nRMSE 65 ch, days 1 / 3 / 5 / 10 | z500 RMSE (m2/s2), days 1 / 3 / 5 / 10 | Mean ACC, days 1 / 3 / 5 / 10 |
+|---|---|---|---|---|
+| 2017 | KAI | 0.096 / 0.191 / 0.301 / 0.542 | 57.5 / 182 / 371 / 819 | 0.979 / 0.924 / 0.816 / 0.397 |
+| 2017 | ++ blend | 0.096 / 0.183 / 0.277 / 0.448 | 55.1 / 178 / 346 / 685 | 0.980 / 0.930 / 0.836 / 0.468 |
+| 2017 | Core alone | 0.131 / 0.236 / 0.330 / 0.479 | 76.2 / 240 / 428 / 745 | 0.964 / 0.884 / 0.760 / 0.390 |
+| 2018 | KAI | 0.097 / 0.193 / 0.302 / 0.539 | 58.5 / 185 / 370 / 807 | 0.978 / 0.923 / 0.816 / 0.413 |
+| 2018 | ++ blend | 0.096 / 0.185 / 0.277 / 0.445 | 55.2 / 178 / 343 / 670 | 0.979 / 0.929 / 0.836 / 0.482 |
+| 2018 | Core alone | 0.131 / 0.237 / 0.331 / 0.481 | 75.5 / 240 / 423 / 741 | 0.964 / 0.883 / 0.759 / 0.390 |
+| 2020 | KAI | 0.100 / 0.198 / 0.308 / 0.541 | 59.3 / 191 / 378 / 808 | 0.979 / 0.923 / 0.818 / 0.433 |
+| 2020 | ++ blend | 0.099 / 0.189 / 0.282 / 0.449 | 56.2 / 184 / 350 / 676 | 0.980 / 0.930 / 0.840 / 0.504 |
+| 2020 | Core alone | 0.134 / 0.240 / 0.334 / 0.486 | 76.6 / 243 / 426 / 748 | 0.965 / 0.886 / 0.769 / 0.416 |
+
+Day-10 65-channel nRMSE gain of the ++ blend over KAI: +17.3 % (2017), +17.4 % (2018), +17.0 % (2020).
+
+Five headline variables per year, RMSE gains (%, + = better), days 1 / 3 / 5 / 7 / 10:
+
+| Variable | Year | ++ blend vs KAI | ++ blend vs damping control | Core alone vs damping control | Day-10 gain over climatology: ++ blend / KAI |
+|---|---|---|---|---|---|
+| z500 | 2017 | +4.2 / +2.2 / +6.7 / +11.1 / +16.4 | +11.4 / +3.3 / +3.4 / +3.6 / +2.6 | -22.5 / -30.4 / -19.6 / -10.2 / -6.0 | +12.3 / -4.9 |
+| z500 | 2018 | +5.6 / +3.8 / +7.3 / +12.0 / +17.0 | +12.0 / +3.3 / +3.4 / +4.7 / +3.2 | -20.4 / -30.4 / -19.2 / -8.1 / -7.1 | +14.9 / -2.5 |
+| z500 | 2020 | +5.2 / +3.7 / +7.4 / +11.4 / +16.3 | +12.7 / +3.7 / +4.1 / +4.7 / +3.7 | -18.9 / -27.2 / -16.7 / -8.6 / -6.6 | +15.7 / -0.7 |
+| t850 | 2017 | 0.0 / +1.8 / +7.2 / +11.5 / +16.7 | +3.1 / +0.9 / +2.9 / +2.9 / +1.0 | -35.9 / -36.1 / -21.5 / -11.3 / -7.7 | +8.7 / -9.6 |
+| t850 | 2018 | -1.6 / +2.8 / +7.2 / +12.3 / +17.2 | +1.6 / +1.9 / +2.9 / +3.8 / +1.7 | -36.5 / -36.1 / -20.9 / -10.1 / -8.5 | +10.6 / -8.1 |
+| t850 | 2020 | -1.6 / +2.7 / +7.6 / +11.5 / +16.1 | +3.1 / +1.8 / +2.8 / +3.4 / +2.0 | -35.4 / -33.3 / -19.3 / -10.9 / -7.4 | +10.7 / -6.4 |
+| u850 | 2017 | -2.1 / +3.9 / +8.6 / +13.2 / +18.2 | +1.0 / +1.5 / +2.5 / +2.4 / +0.8 | -47.5 / -31.2 / -15.7 / -8.5 / -4.7 | +6.1 / -14.8 |
+| u850 | 2018 | -2.1 / +3.8 / +8.8 / +13.4 / +18.2 | 0.0 / +1.0 / +2.5 / +2.9 / +1.2 | -48.5 / -32.5 / -17.2 / -8.0 / -5.8 | +7.9 / -12.7 |
+| u850 | 2020 | -2.0 / +4.2 / +9.3 / +13.2 / +18.0 | 0.0 / +1.5 / +2.8 / +2.9 / +1.2 | -48.0 / -30.6 / -15.3 / -8.0 / -5.8 | +8.1 / -12.1 |
+| t2m | 2017 | +6.3 / +6.8 / +11.0 / +14.4 / +19.5 | +9.2 / +6.8 / +6.2 / +5.3 / +2.7 | -9.2 / -15.5 / -11.0 / -6.4 / -6.2 | +9.5 / -12.4 |
+| t2m | 2018 | +7.8 / +6.7 / +10.4 / +14.5 / +19.6 | +10.6 / +6.7 / +6.1 / +5.9 / +3.6 | -7.6 / -15.4 / -10.9 / -5.9 / -6.7 | +11.4 / -10.2 |
+| t2m | 2020 | +7.8 / +6.7 / +11.6 / +14.8 / +18.9 | +10.6 / +6.7 / +7.4 / +6.3 / +4.4 | -6.1 / -14.4 / -8.8 / -4.7 / -4.8 | +13.1 / -7.1 |
+| msl | 2017 | +3.0 / +3.7 / +8.0 / +12.7 / +17.3 | +8.6 / +2.7 / +3.2 / +3.1 / +0.8 | -32.9 / -33.0 / -19.2 / -10.0 / -6.1 | +8.2 / -11.0 |
+| msl | 2018 | +4.4 / +4.7 / +8.5 / +12.9 / +17.5 | +8.5 / +3.2 / +3.2 / +3.9 / +1.0 | -31.0 / -32.1 / -19.8 / -9.0 / -7.8 | +10.3 / -8.7 |
+| msl | 2020 | +4.4 / +5.6 / +9.4 / +13.1 / +16.7 | +9.7 / +3.6 / +3.4 / +3.6 / +1.3 | -29.2 / -30.7 / -17.2 / -9.1 / -7.7 | +11.4 / -6.5 |
+
+Damping-control decomposition per year: mean over 63 channels (q50 and q100 excluded because their RMSE rounds to zero) of per-channel RMSE gains (%), computed from rounded RMSE tables, therefore approximate; days 1 / 3 / 5 / 7 / 10:
+
+| Year | ++ blend vs KAI-ro (total) | Damping control vs KAI-ro (damping only) | ++ blend vs damping control (core share) | Core alone vs damping control | ++ blend vs damping control, cells better / worse (of 315) |
+|---|---|---|---|---|---|
+| 2017 | +5.8 / +3.7 / +5.0 / +8.6 / +14.4 | 0.0 / +0.3 / +1.7 / +5.3 / +12.6 | +5.8 / +3.4 / +3.4 / +3.5 / +1.9 | -29.3 / -25.4 / -15.6 / -8.5 / -5.3 | 284 / 4 |
+| 2018 | +5.8 / +3.7 / +5.1 / +9.0 / +14.2 | +0.1 / +0.2 / +1.8 / +5.5 / +12.3 | +5.8 / +3.5 / +3.3 / +3.7 / +2.1 | -28.7 / -25.1 / -15.8 / -8.4 / -6.5 | 284 / 3 |
+| 2020 | +6.3 / +4.0 / +5.6 / +8.7 / +14.1 | 0.0 / +0.3 / +1.8 / +4.9 / +11.4 | +6.3 / +3.7 / +3.9 / +4.0 / +2.9 | -27.3 / -23.0 / -13.8 / -7.9 / -5.4 | 288 / 2 |
+
+(The remaining cells are ties at the rounding of the tables. The 2017 row here uses 63 channels and differs from the 64-channel values above by at most 0.3 percentage points.)
+
 ### 2.7 Earlier development experiments (prior work leading to the tendency core)
 
 **(a) Ablation of the physics input and the memory, 5.625 degrees, CPU, single small core (0.26 M parameters, trunk width 48, residual CNN), test 2017.** nRMSE gain (%) over a plain one-day core without G(x) and without memory, days 1 / 3 / 5 / 7 / 10:
@@ -304,5 +352,6 @@ The 32-year ++ model has not been scored under the 5.625-degree instantaneous pr
 * The generalisation gap separated the components: +9.2 % for KAI (data-limited; more years should help) and +1.6 % for the core (capacity- or iteration-limited; a wider core should come first). This matched the prediction from the 5.625-degree scaling ladder (about 1.3 % for a 32-year core).
 * Surface pressure and skin temperature gained most (sp +42 % at day 1 for the blend, +32 % for the core alone). Part of this is a loss-weighting difference: the core loss divides errors by the daily-increment standard deviation, which weights slowly varying channels such as sp about 200 times more than v850, while the base forecaster's relative L2 loss does not.
 * In development at 5.625 degrees, the physics input G(x) and the memory added at days 1-3 (+12.7 % at day 1 together), but G(x) alone hurt the core's own long-lead rollouts (the operator is evaluated on the core's drifting states); this weakness disappeared when the core was combined with the base forecaster.
+* The results were stable across three unseen test years (2017, 2018, 2020) with the same checkpoints and the same 2016 blend weights: the day-10 nRMSE gain over KAI was +17.3 / +17.4 / +17.0 %, the ++ blend beat the damping control at every lead in every year on the 63-channel mean (core share at day 10 about +1.9 / +2.1 / +2.9 %, approximate), the ++ blend beat climatology at day 10 for all five headline variables in every year while KAI did not, and the core alone lost to the damping control at every lead in every year. 2020 gave slightly larger long-lead gains for z500 and t2m.
 * Partial evidence on the open limitations comes only from the 5.625-degree development experiments: a same-size core without G(x) was weaker at days 1-3 in the coupled loop (development experiment h), seed noise was 0.1-0.4 % (development experiment i), and blend weights fitted on one validation year transferred to an untouched year for the earlier model (development experiment n). None of these was repeated at 1.5 degrees with 32 years.
-* Limitations recorded: single test year (2017) and single validation year (2016) for blend weights, no year-swap check at 1.5 degrees; one seed for the base forecaster; the damping decomposition is approximate because it was computed from rounded per-channel tables (raw score files were not available); an equal-smoothness (spectrum-matched) comparison was not run for the 32-year forecasts; a same-size core without the physics input was not trained at 1.5 degrees, so the share of the gain due to the physics feature versus extra model capacity is not isolated at this resolution; the two cores add 5.77 M parameters (+76 %) to the 7.57 M base and no base forecaster of equal total size was trained.
+* Limitations recorded: three test years (2017, 2018, 2020) but a single validation year (2016) for the blend weights and no refit on another year; one seed for the base forecaster; the damping decomposition is approximate because it was computed from rounded per-channel tables (raw score files were not available); an equal-smoothness (spectrum-matched) comparison was not run for the 32-year forecasts; a same-size core without the physics input was not trained at 1.5 degrees, so the share of the gain due to the physics feature versus extra model capacity is not isolated at this resolution; the two cores add 5.77 M parameters (+76 %) to the 7.57 M base and no base forecaster of equal total size was trained.
