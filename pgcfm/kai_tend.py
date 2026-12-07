@@ -505,7 +505,8 @@ def make_core(static: torch.Tensor, inc_std: np.ndarray, mean: np.ndarray, std: 
               hist: bool = False, mem: int = 0, mem_ch: int = 24, mz: bool = False, gfeat: bool = False,
               nomem: bool = False, acc=(), acc_ch: int = 12, kern: int = 0, kern_ch: int = 24, pacc=(),
               trunk: str = "res", unet_dims=(64, 128, 192), mem_enc: int = 0, era: bool = False,
-              gsplit: bool = False):
+              gsplit: bool = False, sfno_width: int = 32, sfno_layers: int = 4, sfno_lmax: int = 32,
+              mf_blocks: int = 2, mf_metrics: int = 4):
     """Step 16's DynCore on daily data: ``t6`` is the std of the DAILY increment, one solver step = one day.
 
     ``norm`` "bn" = ClimODE's block as it is; "gn" = stateless_norm (the drift fix). ``substeps`` Heun steps
@@ -543,10 +544,12 @@ def make_core(static: torch.Tensor, inc_std: np.ndarray, mean: np.ndarray, std: 
         raise ValueError("the memory encoder belongs to the memory core (mem > 0)")
     if era and not mem:
         raise ValueError("the era input is built into the memory core (mem > 0)")
-    if trunk not in ("res", "unet"):
+    if trunk not in ("res", "unet", "sfno", "mfno"):
         raise ValueError(trunk)
     if trunk == "unet":
         hidden = int(unet_dims[0])  # the width the head (and a long-memory term) reads
+    if trunk in ("sfno", "mfno"):  # the functional core (pgcfm.sfno_core): f(u) = L u + SFNO(u); the manifold core
+        hidden = int(sfno_width)
     cfg = DynCoreConfig(hidden=hidden, blocks=tuple(blocks), dt_hours=6.0 / substeps, solver="heun", positive=True,
                         gfeat=gfeat, gsplit=gsplit)
     args = (cfg, static, torch.as_tensor(inc_std[DYN], dtype=torch.float32), mean[DYN], std[DYN], lat_deg)
@@ -558,6 +561,19 @@ def make_core(static: torch.Tensor, inc_std: np.ndarray, mean: np.ndarray, std: 
     if trunk == "unet":  # the same inputs and head, the multi-scale trunk in place of the plain ResNet
         c_in = core.net.trunk.layer_cnn[0][0].conv1.in_channels
         core.net = UNetNet(c_in, core.net.head.out_channels, unet_dims, int(blocks[0]))
+    if trunk == "sfno":  # the same inputs and head, the functional (operator) trunk in place of the ResNet
+        from .sfno_core import SFNONet
+        c_in = core.net.trunk.layer_cnn[0][0].conv1.in_channels
+        core.net = SFNONet(c_in, core.net.head.out_channels, int(sfno_width), int(sfno_layers), int(sfno_lmax))
+    if trunk == "mfno":  # the same inputs and head on the learned manifold (pgcfm.manifold_core)
+        from .manifold_core import ManifoldNet, WindFrame
+        c_in = core.net.trunk.layer_cnn[0][0].conv1.in_channels
+        lv = [str(p) for p in contract.LEVELS_HPA]
+        iu = [DYN.index(contract.CHANNEL_INDEX[f"u{p}"]) for p in lv]
+        iv = [DYN.index(contract.CHANNEL_INDEX[f"v{p}"]) for p in lv]
+        wind = WindFrame(iu, iv, mean[DYN], std[DYN], np.asarray(inc_std)[DYN])
+        core.net = ManifoldNet(c_in, core.net.head.out_channels, lat_deg, wind, int(sfno_width), int(sfno_layers),
+                               int(sfno_lmax), int(mf_blocks), int(mf_metrics))
     if norm == "gn":
         stateless_norm(core.net)
     elif norm != "bn":
