@@ -226,9 +226,12 @@ def constants_of(a, lat):
     raise FileNotFoundError(f"no constants_*deg.nc with the data's {len(lat)} latitudes under {a.era5}/constants")
 
 
-def build_core(a, mean, std, inc, lat, load=True, tag=None):
+def build_core(a, mean, std, inc, lat, load=True, tag=None, transfer=False):
     """The tendency core ``tag`` (default --core-tag): built from the options saved in its checkpoint, frozen.
-    ``load=False``: a new core from the command line options (training)."""
+    ``load=False``: a new core from the command line options (training).
+    ``transfer`` (with load): the core on ANOTHER grid than it was trained on (the zero-shot change of resolution
+    of an operator trunk): buffers that hold the grid (the static fields) stay the new grid's, every other entry of
+    the checkpoint is loaded; a trained parameter that does not fit is an error."""
     from pgcfm.core import static_features
     oro, lsm, lon = constants_of(a, lat)
     contract.register_latitudes(lat)
@@ -254,6 +257,10 @@ def build_core(a, mean, std, inc, lat, load=True, tag=None):
             opts["gsplit"] = True
     if a.core_trunk != "res":  # only when asked for: the options of the cores trained before stay as they were
         opts.update(trunk=a.core_trunk, unet_dims=list(a.core_unet_dims))
+        if a.core_trunk in ("sfno", "mfno"):
+            opts.update(sfno_width=a.core_sfno_width, sfno_layers=a.core_sfno_layers, sfno_lmax=a.core_sfno_lmax)
+        if a.core_trunk == "mfno":
+            opts.update(mf_blocks=a.core_mf_blocks, mf_metrics=a.core_mf_metrics)
     if a.core_mem_enc:
         opts["mem_enc"] = a.core_mem_enc
     if a.core_era:  # only when asked for, as above
@@ -264,8 +271,16 @@ def build_core(a, mean, std, inc, lat, load=True, tag=None):
         opts = ck.get("core_opts", dict(hidden=a.core_hidden, blocks=list(a.core_blocks), norm="bn", substeps=1))
     core = make_core(static_features(lat, lon, oro, lsm), inc, mean, std, lat, **opts)
     core.opts = opts
+    if load and transfer:
+        own, par = core.state_dict(), {k for k, _ in core.named_parameters()}
+        skip = sorted(k for k, v in ck["state"].items() if k not in own or own[k].shape != v.shape)
+        if any(k in par for k in skip) or set(own) - set(ck["state"]):
+            raise ValueError(f"transfer: parameters do not fit the new grid: {[k for k in skip if k in par]}")
+        core.load_state_dict({k: v for k, v in ck["state"].items() if k not in skip}, strict=False)
+        core.transfer_skipped = skip
     if load:
-        core.load_state_dict(ck["state"])
+        if not transfer:
+            core.load_state_dict(ck["state"])
         core.eval()
         for p in core.parameters():
             p.requires_grad_(False)
@@ -1144,7 +1159,12 @@ def parser():
     p.add_argument("--core-mem-ch", type=int, default=24, help="channels of the memory state")
     p.add_argument("--core-mem-enc", type=int, default=0,
                    help="hidden channels of a two-layer encoder of the memory's inputs (0 = one linear map)")
-    p.add_argument("--core-trunk", default="res", choices=["res", "unet"],
+    p.add_argument("--core-sfno-width", type=int, default=32, help="--core-trunk sfno: channels")
+    p.add_argument("--core-sfno-layers", type=int, default=4, help="--core-trunk sfno: spectral blocks")
+    p.add_argument("--core-sfno-lmax", type=int, default=32, help="--core-trunk sfno: degrees < lmax")
+    p.add_argument("--core-mf-blocks", type=int, default=2, help="--core-trunk mfno: metric blocks")
+    p.add_argument("--core-mf-metrics", type=int, default=4, help="--core-trunk mfno: metric tensors per block")
+    p.add_argument("--core-trunk", default="res", choices=["res", "unet", "sfno", "mfno"],
                    help="unet: the multi-scale trunk on the grid and its 2x and 4x coarsening (--core-unet-dims), "
                         "--core-blocks[0] residual blocks per level")
     p.add_argument("--core-unet-dims", type=int, nargs="+", default=[64, 128, 192],
